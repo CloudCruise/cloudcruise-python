@@ -4,6 +4,7 @@
 
 ### Added
 
+- `ExecutionStepPayload` has optional `component_path` and `call_outcome` keys, sent for a step that runs inside a component call. `component_path` lists the calls the step runs in, outermost first (`StepComponentPathEntry`: `call_node_id`, `call_node_name`, `component_id`, `component_name`, `phase` of `body`, `catch` or `finally`, and `catch_index` and `errors` in a catch). `call_outcome` (`StepCallOutcome`) is only on the first step of a catch or finally and says why it runs: `status` (`success`, `caught`, `uncaught`, `cancelled`, `timeout`) and, when there is an error, `error_code`, `error_message` and `failed_step`. Both keys are absent for a step outside any call. The new types are exported from `cloudcruise` and `cloudcruise.events`.
 - `Workflow` (returned by `client.workflows.get_all_workflows()`) includes the settings the API already returns: `enable_password_update_recovery`, `enable_decision_required_recovery`, `decision_timeout_seconds`, `decision_mention_slack_ids`, `allow_requeue` and `deny_requeue_past_dry_run_marker`. All default to `None`, so existing code that builds a `Workflow` still works, and a field the API omits stays `None`.
 
 ## 1.5.0

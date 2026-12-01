@@ -19,11 +19,44 @@ class ExecutionStartPayload(TypedDict, total=False):
     live_view_url: str  # optional
 
 
-class ExecutionStepPayload(TypedDict):
+ComponentCallPhase = Literal["body", "catch", "finally"]
+
+ComponentCallOutcomeStatus = Literal["success", "caught", "uncaught", "cancelled", "timeout"]
+
+
+class _StepComponentPathEntryRequired(TypedDict):
+    call_node_id: str
+    call_node_name: str
+    component_id: str
+    component_name: str
+    phase: ComponentCallPhase
+
+
+class StepComponentPathEntry(_StepComponentPathEntryRequired, total=False):
+    catch_index: int
+    errors: List[str]
+
+
+class _StepCallOutcomeRequired(TypedDict):
+    status: ComponentCallOutcomeStatus
+
+
+class StepCallOutcome(_StepCallOutcomeRequired, total=False):
+    error_code: Optional[str]
+    error_message: str
+    failed_step: str
+
+
+class _ExecutionStepPayloadRequired(TypedDict):
     session_id: str
     workflow_id: str
     current_step: str
     next_step: str
+
+
+class ExecutionStepPayload(_ExecutionStepPayloadRequired, total=False):
+    component_path: List[StepComponentPathEntry]
+    call_outcome: StepCallOutcome
 
 
 class InteractionWaitingPayload(TypedDict):
