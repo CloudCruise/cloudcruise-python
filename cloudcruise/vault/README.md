@@ -152,6 +152,8 @@ vault credential for the domain; the API rejects any other workflow (400).
   (`None` means any time).
 - `failure_policy` — `max_consecutive_failures` is the number of failed logins
   in a row after which the entry's credential is paused (1 to 10, 3 when unset).
+  `pause_on_invalid_credentials` pauses it on the first login that fails
+  because the site rejects the username or password (off when unset).
 
 ```python
 client.vault.update_site_settings(

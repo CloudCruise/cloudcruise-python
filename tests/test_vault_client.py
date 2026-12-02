@@ -646,7 +646,7 @@ LOGIN_CONFIG = {
         "lead_time_seconds": 600,
         "window": {"timezone": "UTC", "days": [1, 2, 3]},
     },
-    "failure_policy": {"max_consecutive_failures": 5},
+    "failure_policy": {"max_consecutive_failures": 5, "pause_on_invalid_credentials": True},
 }
 
 LOGIN_STATE = {
