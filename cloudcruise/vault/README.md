@@ -135,8 +135,71 @@ although the domain sets one. `keys` for `reset_site_settings_overrides` are
 `max_concurrency`, `allow_multiple_sessions`, `prevent_concurrency_during_login`,
 `expiry_time_from_last_use`, `expiry_time_from_session_data_set`,
 `persist_cookies`, `persist_local_storage`, `persist_session_storage`,
-`skip_csrf_cookies`, `cookie_domain_to_store` and `login_workflow_id`.
-`max_concurrency` on a domain must be at least 1.
+`skip_csrf_cookies`, `cookie_domain_to_store`, `login_workflow_id` and
+`login_config`. `max_concurrency` on a domain must be at least 1.
+
+### Login Workflow and Login Settings
+
+A domain's `login_workflow_id` names the workflow that logs a vault entry in
+again when its session expired. It must be a browser or desktop workflow with a
+vault credential for the domain; the API rejects any other workflow (400).
+`login_config` (`LoginConfig`) sets how those logins run:
+
+- `proactive` — `enabled` renews a session before it expires instead of waiting
+  for a run to find it expired. `lead_time_seconds` is how long before expiry
+  the login starts (60 to 86400, 900 when unset). `window` is the hours in which
+  a renewal login may start, in the same format as a workflow Run window
+  (`None` means any time).
+- `failure_policy` — `max_consecutive_failures` is the number of failed logins
+  in a row after which the entry's credential is paused (1 to 10, 3 when unset).
+
+```python
+client.vault.update_site_settings(
+    "example.com",
+    login_workflow_id="5b0d3c8e-...",
+    login_config={
+        "proactive": {"enabled": True, "lead_time_seconds": 600},
+        "failure_policy": {"max_consecutive_failures": 5},
+    },
+)
+
+# None clears the login workflow or the login settings of the domain
+client.vault.update_site_settings("example.com", login_config=None)
+
+for site in client.vault.list_site_settings():
+    print(site.domain, site.settings.login_config, site.login_problems.paused, site.login_problems.failing)
+```
+
+`login_config` is replaced as a whole. A single entry can use its own login
+workflow or login settings; its `login_config` is shallow-merged over the
+domain's, so a top-level key it sets (`proactive` or `failure_policy`) replaces
+the domain's. Passing `None` makes the entry use the domain's value again, and
+a key you do not pass keeps its value:
+
+```python
+entry = client.vault.update_site_settings_entry_login(
+    "example.com",
+    entry_id,  # id from list_site_settings_entries
+    login_config={"failure_policy": {"max_consecutive_failures": 2}},
+)
+
+client.vault.update_site_settings_entry_login("example.com", entry_id, login_workflow_id=None)
+```
+
+Entries from `list_site_settings_entries` (and `update_site_settings_entry_login`)
+carry `login_config` (their own, `None` when they use the domain's),
+`login_state` (read-only: `consecutive_failures`, `last_login_run_id`,
+`last_login_started_at`, `last_login_finished_run_id`, `last_login_status`,
+`last_login_at`, and `paused_at` / `paused_reason` once failed logins paused the
+credential), `renews_without_expiry` (renewal is on but neither the entry nor
+its domain sets a session expiry, so the entry is never renewed) and their own
+`expiry_time_from_last_use` / `expiry_time_from_session_data_set`.
+`get_site_settings_overrides` returns `login_workflow_id`, `login_config` and
+`login_state` of the entry the same way.
+
+A run whose vault entry session expired while a login workflow is set sends
+`execution.waiting_for_login` (`ExecutionWaitingForLoginPayload`) and starts
+another attempt once the login finished.
 
 ### Pinning Settings on an Entry
 
@@ -232,7 +295,10 @@ entry = client.vault.create(
   `session_data_set_at`, `effective_expires_at`).
 - `VaultEntry` — full shape returned by the API, including the fields above.
 - `SiteSettings`, `SiteSettingsValues`, `SiteSettingsEntry`,
-  `SiteSettingsEntryOverrides` — domain settings responses.
+  `SiteSettingsEntryOverrides`, `SiteSettingsLoginProblems` — domain settings
+  responses.
+- `LoginConfig`, `LoginProactiveConfig`, `LoginFailurePolicy`, `LoginState` —
+  login settings and the login record of an entry (TypedDicts).
 
 ### Low-level Encryption Helpers
 

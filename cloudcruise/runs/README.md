@@ -249,6 +249,7 @@ handle.on("execution.start", lambda e: print(e.payload))
 - `execution.start` – Workflow execution started
 - `execution.step` – Workflow progressed to next step
 - `execution.requeued` – Workflow requeued for retry
+- `execution.waiting_for_login` – The session of the run's vault entry expired; the run waits for the entry's login workflow to log in again, then starts another attempt (`ExecutionWaitingForLoginPayload`)
 - `interaction.waiting` – Workflow waiting for user input
 - `interaction.finished` – User input received
 - `screenshot.uploaded` – Screenshot captured

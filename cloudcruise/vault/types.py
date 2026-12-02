@@ -250,7 +250,69 @@ SiteSettingsKey = Literal[
     "skip_csrf_cookies",
     "cookie_domain_to_store",
     "login_workflow_id",
+    "login_config",
 ]
+
+
+class LoginProactiveConfig(TypedDict, total=False):
+    """Renew a session before it expires instead of waiting for a run to find
+    it expired.
+
+    ``lead_time_seconds`` is how long before expiry the login starts (60 to
+    86400; 900 when unset). ``window`` is the hours in which a renewal login
+    may start, in the same format as a workflow Run window; ``None`` means any
+    time. The login workflow's own Run window still applies.
+    """
+
+    enabled: bool
+    lead_time_seconds: int
+    window: Optional[Dict[str, Any]]
+
+
+class LoginFailurePolicy(TypedDict, total=False):
+    """When to pause a credential after failed login runs.
+
+    ``max_consecutive_failures`` is the number of failed logins in a row after
+    which the credential is paused (1 to 10; 3 when unset).
+    """
+
+    max_consecutive_failures: int
+
+
+class LoginConfig(TypedDict, total=False):
+    """How logins run for a domain or a single vault entry. Applies when a
+    login workflow is set. An entry's own ``LoginConfig`` is shallow-merged
+    over its domain's: a top-level key the entry sets replaces the domain's."""
+
+    proactive: LoginProactiveConfig
+    failure_policy: LoginFailurePolicy
+
+
+class LoginState(TypedDict, total=False):
+    """What the platform recorded about a vault entry's login runs. Read-only.
+
+    ``paused_at`` and ``paused_reason`` are set once failed logins paused the
+    credential.
+    """
+
+    consecutive_failures: int
+    last_login_run_id: str
+    last_login_started_at: str
+    last_login_finished_run_id: str
+    last_login_status: str
+    last_login_at: str
+    paused_at: str
+    paused_reason: str
+
+
+@dataclass
+class SiteSettingsLoginProblems:
+    """Entries on a domain with login trouble: ``paused`` counts entries whose
+    credential was paused after too many failed logins in a row, ``failing``
+    those whose last logins failed but are not paused yet."""
+
+    paused: int = 0
+    failing: int = 0
 
 
 @dataclass
@@ -262,6 +324,7 @@ class SiteSettingsValues:
     cookie_domain_to_store: Optional[str] = None
     expiry_time_from_last_use: Optional[str] = None
     expiry_time_from_session_data_set: Optional[str] = None
+    login_config: Optional[LoginConfig] = None
     login_workflow_id: Optional[str] = None
     max_concurrency: Optional[int] = None
     persist_cookies: Optional[bool] = None
@@ -278,7 +341,8 @@ class SiteSettings:
 
     ``entry_count`` is the number of entries in the workspace on the domain.
     ``overrides`` maps each setting to how many of those entries set their own
-    value instead of inheriting the default.
+    value instead of inheriting the default. ``login_problems`` counts the
+    entries with paused or failing logins.
     """
 
     id: str
@@ -286,6 +350,9 @@ class SiteSettings:
     settings: SiteSettingsValues
     entry_count: int
     overrides: Dict[str, int] = field(default_factory=dict)
+    login_problems: SiteSettingsLoginProblems = field(
+        default_factory=SiteSettingsLoginProblems
+    )
 
 
 @dataclass
@@ -293,19 +360,43 @@ class SiteSettingsEntry:
     """A vault entry on a domain.
 
     ``overridden`` lists the settings the entry sets itself. Every other
-    setting is read from the domain defaults.
+    setting is read from the domain defaults. ``user_alias`` is the entry's
+    display name, when one is set.
+
+    ``login_config`` is the entry's own login settings, shallow-merged over the
+    domain's; ``None`` means it uses the domain's. ``login_state`` is the
+    read-only record of its login runs. ``renews_without_expiry`` is ``True``
+    when renewal before expiry is on for the entry but neither it nor its
+    domain sets a session expiry, so it is never renewed.
+    ``expiry_time_from_last_use`` and ``expiry_time_from_session_data_set`` are
+    the entry's own values: ``None`` inherits the domain's, a zero interval
+    turns the expiry off for the entry.
     """
 
     id: str
     permissioned_user_id: str
     overridden: List[str] = field(default_factory=list)
+    user_alias: Optional[str] = None
+    login_config: Optional[LoginConfig] = None
+    login_state: LoginState = field(default_factory=lambda: LoginState())
+    renews_without_expiry: bool = False
+    expiry_time_from_last_use: Optional[str] = None
+    expiry_time_from_session_data_set: Optional[str] = None
 
 
 @dataclass
 class SiteSettingsEntryOverrides:
     """The settings one vault entry sets itself (``overridden``). Every other
-    setting is read from the domain settings."""
+    setting is read from the domain settings.
+
+    ``login_workflow_id`` and ``login_config`` are the entry's own login
+    workflow and login settings; ``None`` means it uses the domain's.
+    ``login_state`` is the read-only record of its login runs.
+    """
 
     id: str
     domain: str
     overridden: List[str] = field(default_factory=list)
+    login_workflow_id: Optional[str] = None
+    login_config: Optional[LoginConfig] = None
+    login_state: LoginState = field(default_factory=lambda: LoginState())
