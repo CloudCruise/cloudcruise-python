@@ -18,6 +18,7 @@ from cloudcruise import (
     SiteSettings,
     SiteSettingsEntry,
     SiteSettingsEntryOverrides,
+    SiteSettingsLoginProblems,
     SiteSettingsValues,
 )
 from cloudcruise.vault.client import VaultClient
@@ -637,6 +638,218 @@ class TestSiteSettings(unittest.TestCase):
             update_kwargs.kwargs["persist_cookies"], cloudcruise.vault.UNSET
         )
         fake.vault.apply_site_settings_defaults.assert_called_once_with("example.com", ["e1"])
+
+
+LOGIN_CONFIG = {
+    "proactive": {
+        "enabled": True,
+        "lead_time_seconds": 600,
+        "window": {"timezone": "UTC", "days": [1, 2, 3]},
+    },
+    "failure_policy": {"max_consecutive_failures": 5},
+}
+
+LOGIN_STATE = {
+    "consecutive_failures": 3,
+    "last_login_run_id": "run-1",
+    "last_login_status": "execution.failed",
+    "paused_at": "2026-12-01T00:00:00Z",
+    "paused_reason": "max_consecutive_failures",
+}
+
+SITE_ENTRY = {
+    "id": "e1",
+    "permissioned_user_id": "u1",
+    "user_alias": "Front desk",
+    "overridden": ["login_config"],
+    "login_config": {"failure_policy": {"max_consecutive_failures": 2}},
+    "login_state": LOGIN_STATE,
+    "renews_without_expiry": True,
+    "expiry_time_from_last_use": "0 seconds",
+    "expiry_time_from_session_data_set": None,
+    "unknown_future_key": 1,
+}
+
+
+class TestLoginSettings(unittest.TestCase):
+    def test_update_site_settings_sends_login_workflow_id_and_login_config_as_given(self):
+        """A domain's login workflow and login settings travel in the same
+        PATCH body as its other defaults, with the config dict unchanged."""
+        server = EchoServer(response=SITE_SETTINGS)
+        VaultClient(server, KEY).update_site_settings(
+            "example.com", login_workflow_id="wf-1", login_config=LOGIN_CONFIG
+        )
+        self.assertEqual(
+            server.calls[0],
+            (
+                "PATCH",
+                "/vault/site-settings",
+                {
+                    "domain": "example.com",
+                    "login_workflow_id": "wf-1",
+                    "login_config": LOGIN_CONFIG,
+                },
+            ),
+        )
+
+    def test_update_site_settings_sends_none_login_config_as_an_explicit_null(self):
+        """None clears the domain's login settings; the API only clears on a
+        null, an omitted key would keep the stored value."""
+        server = EchoServer(response=SITE_SETTINGS)
+        VaultClient(server, KEY).update_site_settings("example.com", login_config=None)
+        self.assertEqual(server.calls[0][2], {"domain": "example.com", "login_config": None})
+
+    def test_update_site_settings_leaves_login_config_out_when_not_given(self):
+        """Changing another default must not touch the domain's login settings."""
+        server = EchoServer(response=SITE_SETTINGS)
+        VaultClient(server, KEY).update_site_settings("example.com", persist_cookies=True)
+        self.assertNotIn("login_config", server.calls[0][2])
+
+    def test_list_site_settings_parses_login_config_and_login_problems(self):
+        """The domain's login_config is returned as sent, and login_problems
+        counts paused and failing entries."""
+        response = dict(
+            SITE_SETTINGS,
+            settings={"login_workflow_id": "wf-1", "login_config": LOGIN_CONFIG},
+            login_problems={"paused": 1, "failing": 2},
+        )
+        result = VaultClient(EchoServer(response=[response]), KEY).list_site_settings()[0]
+        self.assertEqual(result.settings.login_workflow_id, "wf-1")
+        self.assertEqual(result.settings.login_config, LOGIN_CONFIG)
+        self.assertEqual(result.login_problems, SiteSettingsLoginProblems(paused=1, failing=2))
+
+    def test_list_site_settings_defaults_missing_login_fields_to_none_and_zero_counts(self):
+        """A response without the login fields (an API from before them) must
+        still parse: no login settings and no login problems."""
+        result = VaultClient(EchoServer(response=[SITE_SETTINGS]), KEY).list_site_settings()[0]
+        self.assertIsNone(result.settings.login_config)
+        self.assertEqual(result.login_problems, SiteSettingsLoginProblems(paused=0, failing=0))
+
+    def test_list_site_settings_entries_parses_login_and_expiry_fields(self):
+        """Each entry carries its own login settings, the read-only login
+        record, the renews-without-expiry warning and its own expiry values;
+        unknown keys are ignored."""
+        server = EchoServer(response=[SITE_ENTRY])
+        result = VaultClient(server, KEY).list_site_settings_entries("example.com")
+        self.assertEqual(
+            result,
+            [
+                SiteSettingsEntry(
+                    id="e1",
+                    permissioned_user_id="u1",
+                    overridden=["login_config"],
+                    user_alias="Front desk",
+                    login_config={"failure_policy": {"max_consecutive_failures": 2}},
+                    login_state=LOGIN_STATE,
+                    renews_without_expiry=True,
+                    expiry_time_from_last_use="0 seconds",
+                    expiry_time_from_session_data_set=None,
+                )
+            ],
+        )
+
+    def test_list_site_settings_entries_defaults_missing_login_fields(self):
+        """An entry without the login fields uses the domain's login settings
+        (None), has no login record ({}) and no warning (False)."""
+        server = EchoServer(response=[{"id": "e1", "permissioned_user_id": "u1"}])
+        entry = VaultClient(server, KEY).list_site_settings_entries("example.com")[0]
+        self.assertIsNone(entry.login_config)
+        self.assertEqual(entry.login_state, {})
+        self.assertIs(entry.renews_without_expiry, False)
+        self.assertIsNone(entry.expiry_time_from_last_use)
+
+    def test_get_site_settings_overrides_parses_the_entry_login_fields(self):
+        """The overrides of one entry include its own login workflow, login
+        settings and login record."""
+        server = EchoServer(
+            response={
+                "id": "e1",
+                "domain": "example.com",
+                "overridden": ["login_workflow_id"],
+                "login_workflow_id": "wf-2",
+                "login_config": None,
+                "login_state": LOGIN_STATE,
+            }
+        )
+        result = VaultClient(server, KEY).get_site_settings_overrides("u1", "example.com")
+        self.assertEqual(
+            result,
+            SiteSettingsEntryOverrides(
+                id="e1",
+                domain="example.com",
+                overridden=["login_workflow_id"],
+                login_workflow_id="wf-2",
+                login_config=None,
+                login_state=LOGIN_STATE,
+            ),
+        )
+
+    def test_update_site_settings_entry_login_sends_only_the_given_keys(self):
+        """A key that is not passed must stay out of the body so the entry
+        keeps its value; the response is parsed as the updated entry."""
+        server = EchoServer(response=SITE_ENTRY)
+        result = VaultClient(server, KEY).update_site_settings_entry_login(
+            "example.com", "e1", login_config=LOGIN_CONFIG
+        )
+        self.assertEqual(
+            server.calls[0],
+            (
+                "PATCH",
+                "/vault/site-settings/entries/login",
+                {"domain": "example.com", "entry_id": "e1", "login_config": LOGIN_CONFIG},
+            ),
+        )
+        self.assertIsInstance(result, SiteSettingsEntry)
+        self.assertIs(result.renews_without_expiry, True)
+
+    def test_update_site_settings_entry_login_sends_none_as_an_explicit_null(self):
+        """None makes the entry use the domain's login workflow and settings
+        again; the API only does that on a null, not on an omitted key."""
+        server = EchoServer(response=SITE_ENTRY)
+        VaultClient(server, KEY).update_site_settings_entry_login(
+            "example.com", "e1", login_workflow_id=None, login_config=None
+        )
+        self.assertEqual(
+            server.calls[0][2],
+            {
+                "domain": "example.com",
+                "entry_id": "e1",
+                "login_workflow_id": None,
+                "login_config": None,
+            },
+        )
+
+    def test_update_site_settings_entry_login_without_any_setting_raises_before_the_request(self):
+        """The API rejects a request with neither login_workflow_id nor
+        login_config, so the SDK fails early without a network call."""
+        server = EchoServer(response=SITE_ENTRY)
+        with self.assertRaisesRegex(ValueError, "login_workflow_id or login_config"):
+            VaultClient(server, KEY).update_site_settings_entry_login("example.com", "e1")
+        self.assertEqual(server.calls, [])
+
+    def test_update_site_settings_entry_login_requires_domain_and_entry_id(self):
+        """Both identify the entry in the request body; without them the API
+        cannot find it, so the SDK fails early without a network call."""
+        server = EchoServer(response=SITE_ENTRY)
+        client = VaultClient(server, KEY)
+        with self.assertRaisesRegex(ValueError, "domain is required"):
+            client.update_site_settings_entry_login("", "e1", login_config=None)
+        with self.assertRaisesRegex(ValueError, "entry_id is required"):
+            client.update_site_settings_entry_login("example.com", "", login_config=None)
+        self.assertEqual(server.calls, [])
+
+    def test_module_level_update_site_settings_entry_login_passes_unset_through(self):
+        """The module-level helper forwards UNSET for a key not given, so the
+        client leaves it out of the request instead of sending a null."""
+        fake = SimpleNamespace(vault=mock.Mock())
+        with mock.patch.object(cloudcruise._default, "get_client", return_value=fake):
+            cloudcruise.vault.update_site_settings_entry_login(
+                "example.com", "e1", login_workflow_id=None
+            )
+        call = fake.vault.update_site_settings_entry_login.call_args
+        self.assertEqual(call.args, ("example.com", "e1"))
+        self.assertIsNone(call.kwargs["login_workflow_id"])
+        self.assertIs(call.kwargs["login_config"], cloudcruise.vault.UNSET)
 
 
 if __name__ == "__main__":

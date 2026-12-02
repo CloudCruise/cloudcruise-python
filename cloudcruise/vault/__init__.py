@@ -19,7 +19,12 @@ from .types import (
     SiteSettingsEntry,
     SiteSettingsEntryOverrides,
     SiteSettingsKey,
+    SiteSettingsLoginProblems,
     SiteSettingsValues,
+    LoginConfig,
+    LoginFailurePolicy,
+    LoginProactiveConfig,
+    LoginState,
 )
 from .client import UNSET, _Unset
 
@@ -45,7 +50,12 @@ __all__ = [
     "SiteSettingsEntry",
     "SiteSettingsEntryOverrides",
     "SiteSettingsKey",
+    "SiteSettingsLoginProblems",
     "SiteSettingsValues",
+    "LoginConfig",
+    "LoginFailurePolicy",
+    "LoginProactiveConfig",
+    "LoginState",
     "UNSET",
     # Convenience APIs
     "create",
@@ -56,6 +66,7 @@ __all__ = [
     "list_site_settings",
     "update_site_settings",
     "list_site_settings_entries",
+    "update_site_settings_entry_login",
     "apply_site_settings_defaults",
     "get_site_settings_overrides",
     "reset_site_settings_overrides",
@@ -105,6 +116,7 @@ def update_site_settings(
     skip_csrf_cookies: Union[bool, None, _Unset] = UNSET,
     cookie_domain_to_store: Union[str, None, _Unset] = UNSET,
     login_workflow_id: Union[str, None, _Unset] = UNSET,
+    login_config: Union[LoginConfig, None, _Unset] = UNSET,
 ) -> SiteSettings:
     return _client().vault.update_site_settings(
         domain,
@@ -119,11 +131,27 @@ def update_site_settings(
         skip_csrf_cookies=skip_csrf_cookies,
         cookie_domain_to_store=cookie_domain_to_store,
         login_workflow_id=login_workflow_id,
+        login_config=login_config,
     )
 
 
 def list_site_settings_entries(domain: str) -> List[SiteSettingsEntry]:
     return _client().vault.list_site_settings_entries(domain)
+
+
+def update_site_settings_entry_login(
+    domain: str,
+    entry_id: str,
+    *,
+    login_workflow_id: Union[str, None, _Unset] = UNSET,
+    login_config: Union[LoginConfig, None, _Unset] = UNSET,
+) -> SiteSettingsEntry:
+    return _client().vault.update_site_settings_entry_login(
+        domain,
+        entry_id,
+        login_workflow_id=login_workflow_id,
+        login_config=login_config,
+    )
 
 
 def apply_site_settings_defaults(

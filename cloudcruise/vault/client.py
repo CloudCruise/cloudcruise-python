@@ -4,15 +4,18 @@ import os
 import sys
 import warnings
 from dataclasses import asdict, fields as _dc_fields
-from typing import Any, Dict, List, Optional, Sequence, Union
+from typing import Any, Dict, List, Optional, Sequence, Union, cast
 from urllib.parse import urlencode
 from .types import (
     GetVaultEntriesFilters,
+    LoginConfig,
+    LoginState,
     ProxyConfig,
     SiteSettings,
     SiteSettingsEntry,
     SiteSettingsEntryOverrides,
     SiteSettingsKey,
+    SiteSettingsLoginProblems,
     SiteSettingsValues,
     TfaMethod,
     VaultAdditionalField,
@@ -137,6 +140,27 @@ class _Unset:
 UNSET = _Unset()
 
 
+def _optional_dict(value: Any) -> Optional[Dict[str, Any]]:
+    return dict(value) if isinstance(value, dict) else None
+
+
+def _to_login_config(value: Any) -> Optional[LoginConfig]:
+    return cast(Optional[LoginConfig], _optional_dict(value))
+
+
+def _to_login_state(value: Any) -> LoginState:
+    return cast(LoginState, _optional_dict(value) or {})
+
+
+def _to_login_problems(value: Any) -> SiteSettingsLoginProblems:
+    if not isinstance(value, dict):
+        return SiteSettingsLoginProblems()
+    return SiteSettingsLoginProblems(
+        paused=value.get("paused") or 0,
+        failing=value.get("failing") or 0,
+    )
+
+
 def _to_site_settings(data: Dict[str, Any]) -> SiteSettings:
     raw_values = data.get("settings")
     values = SiteSettingsValues(
@@ -146,12 +170,14 @@ def _to_site_settings(data: Dict[str, Any]) -> SiteSettings:
             if isinstance(raw_values, dict)
         }
     )
+    values.login_config = _to_login_config(values.login_config)
     return SiteSettings(
         id=data["id"],
         domain=data["domain"],
         settings=values,
         entry_count=data.get("entry_count", 0),
         overrides=dict(data.get("overrides") or {}),
+        login_problems=_to_login_problems(data.get("login_problems")),
     )
 
 
@@ -160,6 +186,12 @@ def _to_site_settings_entry(data: Dict[str, Any]) -> SiteSettingsEntry:
         id=data["id"],
         permissioned_user_id=data["permissioned_user_id"],
         overridden=list(data.get("overridden") or []),
+        user_alias=data.get("user_alias"),
+        login_config=_to_login_config(data.get("login_config")),
+        login_state=_to_login_state(data.get("login_state")),
+        renews_without_expiry=bool(data.get("renews_without_expiry")),
+        expiry_time_from_last_use=data.get("expiry_time_from_last_use"),
+        expiry_time_from_session_data_set=data.get("expiry_time_from_session_data_set"),
     )
 
 
@@ -170,6 +202,9 @@ def _to_site_settings_entry_overrides(
         id=data["id"],
         domain=data["domain"],
         overridden=list(data.get("overridden") or []),
+        login_workflow_id=data.get("login_workflow_id"),
+        login_config=_to_login_config(data.get("login_config")),
+        login_state=_to_login_state(data.get("login_state")),
     )
 
 
@@ -322,6 +357,7 @@ class VaultClient:
         skip_csrf_cookies: Union[bool, None, _Unset] = UNSET,
         cookie_domain_to_store: Union[str, None, _Unset] = UNSET,
         login_workflow_id: Union[str, None, _Unset] = UNSET,
+        login_config: Union[LoginConfig, None, _Unset] = UNSET,
     ) -> SiteSettings:
         """Set the defaults of one domain, creating them when the domain has
         none yet.
@@ -333,7 +369,11 @@ class VaultClient:
         and keeps its value. Entries that set their own value keep it.
 
         ``max_concurrency`` must be at least 1 and ``cookie_domain_to_store``
-        at most 128 characters; ``login_workflow_id`` is a workflow UUID.
+        at most 128 characters. ``login_workflow_id`` is the UUID of a browser
+        or desktop workflow with a vault credential for this domain; the API
+        rejects any other workflow. ``login_config`` (:class:`LoginConfig`)
+        sets whether sessions are renewed before they expire and when a
+        credential is paused after failed logins; it is replaced as a whole.
         """
         if not domain:
             raise ValueError("domain is required to update site settings")
@@ -349,6 +389,7 @@ class VaultClient:
             "skip_csrf_cookies": skip_csrf_cookies,
             "cookie_domain_to_store": cookie_domain_to_store,
             "login_workflow_id": login_workflow_id,
+            "login_config": login_config,
         }
         body: Dict[str, Any] = {"domain": domain}
         body.update({k: v for k, v in given.items() if not isinstance(v, _Unset)})
@@ -364,6 +405,40 @@ class VaultClient:
         qs = urlencode({"domain": domain})
         response = self._make_request("GET", f"/vault/site-settings/entries?{qs}")
         return [_to_site_settings_entry(item) for item in response]
+
+    def update_site_settings_entry_login(
+        self,
+        domain: str,
+        entry_id: str,
+        *,
+        login_workflow_id: Union[str, None, _Unset] = UNSET,
+        login_config: Union[LoginConfig, None, _Unset] = UNSET,
+    ) -> SiteSettingsEntry:
+        """Set one vault entry's own login workflow or login settings.
+
+        ``entry_id`` is the id of a vault entry on ``domain`` (see
+        :meth:`list_site_settings_entries`). Passing ``None`` makes the entry
+        use the domain's value again; the SDK sends it as an explicit ``null``.
+        A setting you do not pass is left out of the request and keeps its
+        value. The entry's ``login_config`` is shallow-merged over the
+        domain's. Returns the updated entry.
+        """
+        if not domain:
+            raise ValueError("domain is required to update an entry's login settings")
+        if not entry_id:
+            raise ValueError("entry_id is required to update an entry's login settings")
+        given: Dict[str, Any] = {
+            "login_workflow_id": login_workflow_id,
+            "login_config": login_config,
+        }
+        sent = {k: v for k, v in given.items() if not isinstance(v, _Unset)}
+        if not sent:
+            raise ValueError("pass login_workflow_id or login_config to update")
+        body: Dict[str, Any] = {"domain": domain, "entry_id": entry_id, **sent}
+        response = self._make_request(
+            "PATCH", "/vault/site-settings/entries/login", body
+        )
+        return _to_site_settings_entry(response)
 
     def apply_site_settings_defaults(
         self, domain: str, entry_ids: Optional[Sequence[str]] = None

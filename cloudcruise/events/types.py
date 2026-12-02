@@ -218,6 +218,32 @@ class ExecutionRequeuedPayload(TypedDict, total=False):
     delay_ms: int
 
 
+class WaitingForLoginVaultEntry(TypedDict):
+    key: str
+    user_id: str
+    domain: str
+
+
+class _ExecutionWaitingForLoginPayloadRequired(TypedDict):
+    session_id: str
+    workflow_id: str
+    error_code: Literal["AUTH-EXPIRED"]
+    vault_entry: WaitingForLoginVaultEntry
+
+
+class ExecutionWaitingForLoginPayload(_ExecutionWaitingForLoginPayloadRequired, total=False):
+    """Payload of ``execution.waiting_for_login``: the session of the run's
+    vault entry expired and the run waits for the entry's login workflow to log
+    in again, then starts another attempt. Not a final event.
+
+    ``login_session_id`` is the run of the login workflow and
+    ``login_workflow_id`` that workflow, when known.
+    """
+
+    login_session_id: str
+    login_workflow_id: str
+
+
 class EndRunError(TypedDict, total=False):
     message: str
     error_id: str

@@ -17,7 +17,12 @@ from .vault.types import (
     SiteSettingsEntry,
     SiteSettingsEntryOverrides,
     SiteSettingsKey,
+    SiteSettingsLoginProblems,
     SiteSettingsValues,
+    LoginConfig,
+    LoginFailurePolicy,
+    LoginProactiveConfig,
+    LoginState,
 )
 
 from .secret_providers.types import (
@@ -97,6 +102,8 @@ from .events.types import (
     DecisionAnsweredWebhookEventPayload,
     AgentDecisionRequestedPayload,
     AgentDecisionAnsweredPayload,
+    ExecutionWaitingForLoginPayload,
+    WaitingForLoginVaultEntry,
 )
 
 from .webhook.types import WebhookPayload, WebhookVerificationOptions, VerificationError, WebhookMessage
@@ -124,7 +131,12 @@ __all__ = [
     "SiteSettingsEntry",
     "SiteSettingsEntryOverrides",
     "SiteSettingsKey",
+    "SiteSettingsLoginProblems",
     "SiteSettingsValues",
+    "LoginConfig",
+    "LoginFailurePolicy",
+    "LoginProactiveConfig",
+    "LoginState",
     # Secret Provider Types
     "SecretProvider",
     "SecretProviderItem",
@@ -193,6 +205,8 @@ __all__ = [
     "DecisionAnsweredWebhookEventPayload",
     "AgentDecisionRequestedPayload",
     "AgentDecisionAnsweredPayload",
+    "ExecutionWaitingForLoginPayload",
+    "WaitingForLoginVaultEntry",
     # Webhook Types
     "WebhookPayload",
     "WebhookVerificationOptions",
