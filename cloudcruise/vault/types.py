@@ -274,12 +274,9 @@ class LoginFailurePolicy(TypedDict, total=False):
 
     ``max_consecutive_failures`` is the number of failed logins in a row after
     which the credential is paused (1 to 10; 3 when unset).
-    ``pause_on_invalid_credentials`` pauses it on the first login that fails
-    because the site rejects the username or password (off when unset).
     """
 
     max_consecutive_failures: int
-    pause_on_invalid_credentials: bool
 
 
 class LoginConfig(TypedDict, total=False):
