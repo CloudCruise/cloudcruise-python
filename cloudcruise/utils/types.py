@@ -11,9 +11,9 @@ T = TypeVar("T")
 def to_dataclass(data: Any, cls: type[T]) -> T:
     """Build a dataclass instance from API JSON.
 
-    Unknown fields are ignored so new backend response fields do not break
-    older SDK versions. Known nested dataclass fields are converted
-    recursively.
+    Known nested dataclass fields are converted recursively. Unknown response
+    keys are preserved as attributes on the instance so new backend fields reach
+    callers without waiting for an SDK release.
     """
     if isinstance(data, cls):
         return data
@@ -23,12 +23,24 @@ def to_dataclass(data: Any, cls: type[T]) -> T:
         raise TypeError(f"Expected dict to build {cls.__name__}, got {type(data).__name__}")
 
     hints = get_type_hints(cls)
+    cls_fields = fields(cls)
+    known_names = {f.name for f in cls_fields}
     kwargs = {}
-    for field in fields(cls):
-        if field.name not in data:
+    for field in cls_fields:
+        if not field.init or field.name not in data:
             continue
         kwargs[field.name] = _coerce_value(data[field.name], hints.get(field.name, field.type))
-    return cls(**kwargs)
+    instance = cls(**kwargs)
+    for key, value in data.items():
+        if (
+            key not in known_names
+            and isinstance(key, str)
+            and key.isidentifier()
+            and not key.startswith("__")
+            and not hasattr(cls, key)
+        ):
+            setattr(instance, key, value)
+    return instance
 
 
 def _coerce_value(value: Any, annotation: Any) -> Any:

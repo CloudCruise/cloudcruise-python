@@ -1,10 +1,19 @@
 # Changelog
 
-## Unreleased
+## 1.5.1
 
 ### Added
 
+- `RunResult` includes `execution_start`, `execution_end` and `cumulative_duration` (all default to `None`).
 - `Workflow` (returned by `client.workflows.get_all_workflows()`) includes the settings the API already returns: `enable_password_update_recovery`, `enable_decision_required_recovery`, `decision_timeout_seconds`, `decision_mention_slack_ids`, `allow_requeue` and `deny_requeue_past_dry_run_marker`. All default to `None`, so existing code that builds a `Workflow` still works, and a field the API omits stays `None`.
+
+### Changed
+
+- `to_dataclass` keeps unknown response keys as attributes on returned dataclass instances instead of dropping them, so new API fields reach callers without waiting for an SDK release.
+
+### Removed
+
+- Removed `submit_modal_action`, `submit_input_variables`, `on_popup_decision_required` and `on_input_variables_required` from `RunsClient` and `cloudcruise.runs`, which called the removed `POST /run/{session_id}/new_input_variables` endpoint. Answer `agent.decision_requested` via `client.runs.respond_to_decision()` or the event's `respond_url`. The deprecated `execution.input_required` event types remain importable until `2.0.0`.
 
 ## 1.5.0
 

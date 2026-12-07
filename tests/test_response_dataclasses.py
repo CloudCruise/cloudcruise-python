@@ -1,6 +1,8 @@
+import inspect
 import threading
 import unittest
 
+import cloudcruise.runs as runs_module
 from cloudcruise.runs.client import RunsClient
 from cloudcruise.runs.types import (
     FlattenedRunEvent,
@@ -12,6 +14,7 @@ from cloudcruise.runs.types import (
     WebhookReplayResponse,
 )
 from cloudcruise.utils.events import SimpleEventEmitter
+from cloudcruise.utils.types import to_dataclass
 from cloudcruise.workflows.client import WorkflowsClient
 from cloudcruise.workflows.types import (
     InputValidationError,
@@ -23,7 +26,7 @@ from cloudcruise.workflows.types import (
 
 
 class TestWorkflowDataclassResponses(unittest.TestCase):
-    def test_get_all_workflows_returns_dataclasses_and_ignores_unknown_fields(self):
+    def test_get_all_workflows_returns_dataclasses_and_keeps_unknown_fields(self):
         client = WorkflowsClient(
             lambda *_: [
                 {
@@ -39,7 +42,7 @@ class TestWorkflowDataclassResponses(unittest.TestCase):
                     "enable_error_code_generation": False,
                     "enable_service_unavailable_recovery": False,
                     "enable_action_timing_recovery": True,
-                    "future_field": "ignored",
+                    "future_field": "kept",
                 }
             ]
         )
@@ -48,7 +51,7 @@ class TestWorkflowDataclassResponses(unittest.TestCase):
 
         self.assertIsInstance(workflows[0], Workflow)
         self.assertEqual(workflows[0].id, "wf-1")
-        self.assertFalse(hasattr(workflows[0], "future_field"))
+        self.assertEqual(workflows[0].future_field, "kept")
 
     def test_get_all_workflows_reads_recovery_and_requeue_settings(self):
         client = WorkflowsClient(
@@ -220,7 +223,7 @@ class _RequiredInputWorkflows:
 
 
 class TestRunDataclassResponses(unittest.TestCase):
-    def test_get_results_returns_nested_dataclasses(self):
+    def test_get_results_returns_nested_dataclasses_and_keeps_unknown_fields(self):
         client = RunsClient(
             _FakeConnectionManager(),
             lambda *_: {
@@ -235,9 +238,12 @@ class TestRunDataclassResponses(unittest.TestCase):
                         "session_id": "session-1",
                         "signed_screen_recording_url": "https://example.com/video",
                         "signed_screen_recording_url_expires": "later",
+                        "extra_video_meta": 7,
                     }
                 ],
-                "unknown": "ignored",
+                "unknown": "kept",
+                "finalized_at": "2026-12-06T12:00:43.000Z",
+                "was_recovered": True,
             },
         )
 
@@ -247,7 +253,69 @@ class TestRunDataclassResponses(unittest.TestCase):
         self.assertEqual(result.status, "execution.success")
         self.assertEqual(result.workflow_id, "wf-1")
         self.assertIsInstance(result.video_urls[0], VideoUrl)
-        self.assertFalse(hasattr(result, "unknown"))
+        self.assertEqual(result.video_urls[0].extra_video_meta, 7)
+        self.assertEqual(result.unknown, "kept")
+        self.assertEqual(result.finalized_at, "2026-12-06T12:00:43.000Z")
+        self.assertTrue(result.was_recovered)
+
+    def test_get_results_reads_run_timing_fields_and_defaults_to_none_when_omitted(self):
+        client = RunsClient(
+            _FakeConnectionManager(),
+            lambda *_: {
+                "session_id": "session-1",
+                "status": "execution.success",
+                "execution_start": "2026-12-06T12:00:00.000Z",
+                "execution_end": "2026-12-06T12:00:42.500Z",
+                "cumulative_duration": 42.5,
+            },
+        )
+
+        result = client.get_results("session-1")
+
+        self.assertEqual(result.execution_start, "2026-12-06T12:00:00.000Z")
+        self.assertEqual(result.execution_end, "2026-12-06T12:00:42.500Z")
+        self.assertEqual(result.cumulative_duration, 42.5)
+
+        minimal = to_dataclass(
+            {"session_id": "session-2", "status": "execution.queued"},
+            RunResult,
+        )
+        self.assertIsNone(minimal.execution_start)
+        self.assertIsNone(minimal.execution_end)
+        self.assertIsNone(minimal.cumulative_duration)
+
+    def test_to_dataclass_skips_unsafe_and_non_identifier_unknown_keys(self):
+        result = to_dataclass(
+            {
+                "session_id": "session-1",
+                "status": "execution.success",
+                "__class__": "nope",
+                "__dict__": "nope",
+                "bad-key": 1,
+                "safe_extra": "ok",
+            },
+            RunResult,
+        )
+
+        self.assertIsInstance(result, RunResult)
+        self.assertEqual(result.safe_extra, "ok")
+        self.assertFalse(hasattr(result, "bad-key"))
+
+        schema = to_dataclass({"type": "object", "_raw_schema": {"injected": True}}, WorkflowInputSchema)
+        self.assertIsNone(schema._raw_schema)
+
+    def test_removed_new_input_variables_helpers_are_absent(self):
+        removed = (
+            "submit_modal_action",
+            "submit_input_variables",
+            "on_popup_decision_required",
+            "on_input_variables_required",
+        )
+        for name in removed:
+            self.assertFalse(hasattr(RunsClient, name), f"{name} must be removed from RunsClient")
+            self.assertFalse(hasattr(runs_module, name), f"{name} must be removed from cloudcruise.runs")
+            self.assertNotIn(name, runs_module.__all__)
+        self.assertNotIn("new_input_variables", inspect.getsource(RunsClient))
 
     def test_get_results_keeps_the_version_and_branch_the_run_used(self):
         client = RunsClient(
