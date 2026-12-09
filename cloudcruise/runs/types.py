@@ -163,6 +163,12 @@ class RunResult:
     # from before branches were recorded, or a deleted branch.
     workflow_branch_id: Optional[str] = None
     workflow_branch_name: Optional[str] = None
+    # When execution began (ISO 8601 date-time), when available.
+    execution_start: Optional[str] = None
+    # When execution ended (ISO 8601 date-time), when available.
+    execution_end: Optional[str] = None
+    # Total execution time of the run across attempts, in seconds.
+    cumulative_duration: Optional[float] = None
 
 
 @dataclass

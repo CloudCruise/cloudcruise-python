@@ -41,7 +41,7 @@ class TestDecisionRequiredMatchesTheApiContract(unittest.TestCase):
             self.assertIn(event, CONTRACT["webhooks"])
         self.assertNotIn("execution.input_required", CONTRACT["subscribable_events"])
 
-    def test_the_api_serves_the_decision_answer_endpoint_and_no_longer_serves_new_input_variables_which_the_deprecated_runs_helpers_call(self):
+    def test_the_api_serves_the_decision_answer_endpoint_and_no_longer_serves_new_input_variables(self):
         self.assertIn("/run/{session_id}/decision/respond", CONTRACT["paths"])
         self.assertNotIn("/run/{session_id}/new_input_variables", CONTRACT["paths"])
 

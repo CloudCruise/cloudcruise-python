@@ -38,10 +38,6 @@ __all__ = [
     "submit_user_interaction",
     "get_pending_decision",
     "respond_to_decision",
-    "submit_modal_action",
-    "submit_input_variables",
-    "on_popup_decision_required",
-    "on_input_variables_required",
     "get_results",
     "interrupt",
     "replay_webhooks",
@@ -66,22 +62,6 @@ def get_pending_decision(session_id: str) -> PendingDecisionResponse:
 
 def respond_to_decision(session_id: str, decision_id: str, answer: DecisionWebhookAnswer) -> Dict[str, Any]:
     return _client().runs.respond_to_decision(session_id, decision_id, answer)
-
-
-def submit_modal_action(session_id: str, action_id: str) -> None:
-    return _client().runs.submit_modal_action(session_id, action_id)
-
-
-def submit_input_variables(session_id: str, input_variables: Dict[str, Any]) -> None:
-    return _client().runs.submit_input_variables(session_id, input_variables)
-
-
-def on_popup_decision_required(handle: RunHandle, decider):
-    return _client().runs.on_popup_decision_required(handle, decider)
-
-
-def on_input_variables_required(handle: RunHandle, decider):
-    return _client().runs.on_input_variables_required(handle, decider)
 
 
 def get_results(session_id: str) -> RunResult:
