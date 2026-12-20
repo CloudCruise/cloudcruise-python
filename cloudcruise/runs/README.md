@@ -153,7 +153,7 @@ def handle_webhook(raw_body: bytes, signature: str) -> None:
 
 The SDK also wraps the call: `client.runs.respond_to_decision(decision["session_id"], decision["decision_id"], {"values": ..., "text": ..., "directive": ...})` sends the same body to `/run/{session_id}/decision/respond` and returns `{"status": "accepted", "decision_id": ...}`.
 
-`values` is keyed by field `id`, using the option `id` for choice fields. Send at least one of `values`, `text`, `directive` (`requeue`, `add_error_code`, `fail`) or `approval`. When the decision carries `approval`, send `{"approval": "accepted"}` to approve the proposed recovery or `{"directive": "fail"}` to reject it. The outcome arrives as `agent.decision_answered`.
+`values` is keyed by field `id`, using the option `id` for choice fields. Send at least one of `values`, `text`, `directive` (`requeue`, `add_error_code`, `fail`) or `approval`. When the decision carries `approval`, send `{"approval": "accepted"}` to approve the proposed recovery or `{"directive": "fail"}` to reject it; `text` steers the agent only when `approval["source"]` is `"agent"`, and on `"template"` any other answer fails the run like a rejection. The outcome arrives as `agent.decision_answered`.
 
 ### Advanced Options
 
