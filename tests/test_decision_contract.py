@@ -8,7 +8,10 @@ from typing import get_args
 from cloudcruise import (
     AgentDecisionAnsweredPayload,
     AgentDecisionRequestedPayload,
+    DecisionApprovalAction,
+    DecisionApprovalSource,
     DecisionWebhookAnswer,
+    DecisionWebhookApproval,
     DecisionWebhookAnsweredVia,
     DecisionWebhookDirective,
     DecisionWebhookField,
@@ -73,6 +76,16 @@ class TestDecisionRequiredMatchesTheApiContract(unittest.TestCase):
             sorted(DecisionWebhookAnswer.__optional_keys__ | DecisionWebhookAnswer.__required_keys__),
         )
         self.assertEqual(sorted(get_args(DecisionWebhookDirective)), sorted(RESPOND["properties"]["directive"]["enum"]))
+
+    def test_decision_webhook_approval_matches_the_approval_object_of_agent_decision_requested_and_its_action_and_source_literals_list_exactly_the_values_the_api_sends(self):
+        approval = REQUESTED["properties"]["approval"]
+        self.assert_typed_dict_matches_schema(DecisionWebhookApproval, approval)
+        self.assertEqual(sorted(get_args(DecisionApprovalAction)), sorted(approval["properties"]["action"]["enum"]))
+        self.assertEqual(sorted(get_args(DecisionApprovalSource)), sorted(approval["properties"]["source"]["enum"]))
+
+    def test_approval_accepted_is_the_only_approval_value_the_answer_endpoint_and_agent_decision_answered_use_because_reject_is_sent_as_directive_fail(self):
+        self.assertEqual(RESPOND["properties"]["approval"]["enum"], ["accepted"])
+        self.assertEqual(ANSWERED["properties"]["answer"]["properties"]["approval"]["enum"], ["accepted"])
 
 
 if __name__ == "__main__":

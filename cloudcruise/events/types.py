@@ -152,6 +152,20 @@ class DecisionWebhookField(_DecisionWebhookFieldRequired, total=False):
     hint: str
 
 
+DecisionApprovalAction = Literal["accept", "pause_credential"]
+
+DecisionApprovalSource = Literal["agent", "template"]
+
+
+class _DecisionWebhookApprovalRequired(TypedDict):
+    action: DecisionApprovalAction
+    source: DecisionApprovalSource
+
+
+class DecisionWebhookApproval(_DecisionWebhookApprovalRequired, total=False):
+    evidence: str
+
+
 class _DecisionRequestedWebhookEventPayloadRequired(TypedDict):
     decision_id: str
     answer_by: str
@@ -163,11 +177,12 @@ class _DecisionRequestedWebhookEventPayloadRequired(TypedDict):
 
 
 class DecisionRequestedWebhookEventPayload(_DecisionRequestedWebhookEventPayloadRequired, total=False):
+    approval: DecisionWebhookApproval
     signed_screenshot_url: str
     signed_screenshot_url_expires: str
 
 
-class PendingDecision(TypedDict):
+class _PendingDecisionRequired(TypedDict):
     decision_id: str
     answer_by: str
     question: str
@@ -175,6 +190,10 @@ class PendingDecision(TypedDict):
     fields: list[DecisionWebhookField]
     free_text: bool
     respond_url: str
+
+
+class PendingDecision(_PendingDecisionRequired, total=False):
+    approval: DecisionWebhookApproval
 
 
 class PendingDecisionResponse(TypedDict):
@@ -186,6 +205,7 @@ class DecisionWebhookAnswer(TypedDict, total=False):
     values: dict[str, DecisionWebhookFieldValue]
     text: str
     directive: DecisionWebhookDirective
+    approval: Literal["accepted"]
 
 
 class _DecisionAnsweredWebhookEventPayloadRequired(TypedDict):
