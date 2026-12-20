@@ -147,6 +147,32 @@
       "respond_url": {
         "type": "string"
       },
+      "approval": {
+        "type": "object",
+        "required": [
+          "action",
+          "source"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "accept",
+              "pause_credential"
+            ]
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "agent",
+              "template"
+            ]
+          },
+          "evidence": {
+            "type": "string"
+          }
+        }
+      },
       "signed_screenshot_url": {
         "type": "string"
       },
@@ -212,6 +238,12 @@
               "add_error_code",
               "fail"
             ]
+          },
+          "approval": {
+            "type": "string",
+            "enum": [
+              "accepted"
+            ]
           }
         }
       }
@@ -240,6 +272,12 @@
           "requeue",
           "add_error_code",
           "fail"
+        ]
+      },
+      "approval": {
+        "type": "string",
+        "enum": [
+          "accepted"
         ]
       }
     }

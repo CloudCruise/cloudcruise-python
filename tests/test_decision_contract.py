@@ -3,12 +3,15 @@ from __future__ import annotations
 import json
 import unittest
 from pathlib import Path
-from typing import get_args
+from typing import get_args, get_type_hints
 
 from cloudcruise import (
     AgentDecisionAnsweredPayload,
     AgentDecisionRequestedPayload,
+    DecisionApprovalAction,
+    DecisionApprovalSource,
     DecisionWebhookAnswer,
+    DecisionWebhookApproval,
     DecisionWebhookAnsweredVia,
     DecisionWebhookDirective,
     DecisionWebhookField,
@@ -73,6 +76,18 @@ class TestDecisionRequiredMatchesTheApiContract(unittest.TestCase):
             sorted(DecisionWebhookAnswer.__optional_keys__ | DecisionWebhookAnswer.__required_keys__),
         )
         self.assertEqual(sorted(get_args(DecisionWebhookDirective)), sorted(RESPOND["properties"]["directive"]["enum"]))
+
+    def test_decision_webhook_approval_matches_the_approval_object_of_agent_decision_requested_and_its_action_and_source_literals_list_exactly_the_values_the_api_sends(self):
+        approval = REQUESTED["properties"]["approval"]
+        self.assert_typed_dict_matches_schema(DecisionWebhookApproval, approval)
+        self.assertEqual(sorted(get_args(DecisionApprovalAction)), sorted(approval["properties"]["action"]["enum"]))
+        self.assertEqual(sorted(get_args(DecisionApprovalSource)), sorted(approval["properties"]["source"]["enum"]))
+
+    def test_decision_webhook_answer_approval_lists_exactly_the_approval_values_the_answer_endpoint_and_agent_decision_answered_use_so_the_sdk_never_offers_an_answer_the_api_rejects(self):
+        sdk = sorted(get_args(get_type_hints(DecisionWebhookAnswer)["approval"]))
+        self.assertEqual(sdk, ["accepted"])
+        self.assertEqual(sdk, sorted(RESPOND["properties"]["approval"]["enum"]))
+        self.assertEqual(sdk, sorted(ANSWERED["properties"]["answer"]["properties"]["approval"]["enum"]))
 
 
 if __name__ == "__main__":
