@@ -4,7 +4,7 @@
 
 ### Added
 
-- Approval questions in Decision Required. `agent.decision_requested` and `PendingDecision` carry optional `approval` (`DecisionWebhookApproval`: `action` `accept` or `pause_credential`, `source` `agent` or `template`, optional `evidence`) when the agent asks to approve a recovery it proposed. `DecisionWebhookAnswer` takes `approval: "accepted"`, so `client.runs.respond_to_decision(session_id, decision_id, {"approval": "accepted"})` approves it; reject with `{"directive": "fail"}`. `agent.decision_answered` reports `answer.approval` when one was approved.
+- Recovery Approval. `agent.decision_requested` and `PendingDecision` carry optional `approval` (`DecisionWebhookApproval`: `action` `accept` or `pause_credential`, `source` `agent` or `template`, optional `evidence`) on a Recovery Approval card, where a person approves or rejects a recovery before it changes a failed run. `DecisionWebhookAnswer` takes `approval: "accepted"`, so `client.runs.respond_to_decision(session_id, decision_id, {"approval": "accepted"})` approves it; reject with `{"directive": "fail"}`. `agent.decision_answered` reports `answer.approval` when one was approved.
 - `Workflow` (returned by `client.workflows.get_all_workflows()`) includes the settings the API already returns: `enable_password_update_recovery`, `enable_decision_required_recovery`, `decision_timeout_seconds`, `decision_mention_slack_ids`, `allow_requeue` and `deny_requeue_past_dry_run_marker`. All default to `None`, so existing code that builds a `Workflow` still works, and a field the API omits stays `None`.
 
 ## 1.5.0
