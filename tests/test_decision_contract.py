@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import unittest
 from pathlib import Path
-from typing import get_args
+from typing import get_args, get_type_hints
 
 from cloudcruise import (
     AgentDecisionAnsweredPayload,
@@ -83,9 +83,11 @@ class TestDecisionRequiredMatchesTheApiContract(unittest.TestCase):
         self.assertEqual(sorted(get_args(DecisionApprovalAction)), sorted(approval["properties"]["action"]["enum"]))
         self.assertEqual(sorted(get_args(DecisionApprovalSource)), sorted(approval["properties"]["source"]["enum"]))
 
-    def test_approval_accepted_is_the_only_approval_value_the_answer_endpoint_and_agent_decision_answered_use_because_reject_is_sent_as_directive_fail(self):
-        self.assertEqual(RESPOND["properties"]["approval"]["enum"], ["accepted"])
-        self.assertEqual(ANSWERED["properties"]["answer"]["properties"]["approval"]["enum"], ["accepted"])
+    def test_decision_webhook_answer_approval_lists_exactly_the_approval_values_the_answer_endpoint_and_agent_decision_answered_use_so_the_sdk_never_offers_an_answer_the_api_rejects(self):
+        sdk = sorted(get_args(get_type_hints(DecisionWebhookAnswer)["approval"]))
+        self.assertEqual(sdk, ["accepted"])
+        self.assertEqual(sdk, sorted(RESPOND["properties"]["approval"]["enum"]))
+        self.assertEqual(sdk, sorted(ANSWERED["properties"]["answer"]["properties"]["approval"]["enum"]))
 
 
 if __name__ == "__main__":
